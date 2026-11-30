@@ -10,7 +10,7 @@
   #loading { position:fixed; left:0; right:0; top:40%; text-align:center; color:#fff; font-family:sans-serif; }
   #bar { width:70%; height:10px; margin:14px auto; background:#333; border-radius:5px; overflow:hidden; }
   #fill { width:0%; height:100%; background:#7ec850; transition:width .2s; }
-  #msg { font-size:14px; opacity:.85; }
+  #msg { font-size:14px; opacity:.85; padding:0 16px; }
 </style>
 </head>
 <body>
@@ -22,23 +22,58 @@
 </div>
 <script src="WebGL.loader.js"></script>
 <script>
-  var canvas = document.querySelector("#unity-canvas");
   var fill = document.querySelector("#fill");
-  createUnityInstance(canvas, {
-    dataUrl: "WebGL.data.br",
-    frameworkUrl: "WebGL.framework.js",
-    codeUrl: "WebGL.wasm.br",
-    streamingAssetsUrl: "StreamingAssets",
-    companyName: "GolfPar3",
-    productName: "GolfPar3",
-    productVersion: "1.0"
-  }, function(progress) {
-    fill.style.width = Math.round(progress * 100) + "%";
-  }).then(function(instance) {
-    document.querySelector("#loading").style.display = "none";
-  }).catch(function(message) {
-    document.querySelector("#msg").textContent = "読み込みに失敗しました: " + message;
-  });
+  var msg = document.querySelector("#msg");
+  function setProgress(p) { fill.style.width = Math.round(p * 100) + "%"; }
+
+  async function fetchPart(url, base, span) {
+    var res = await fetch(url);
+    if (!res.ok) throw new Error(url + " の取得に失敗 (" + res.status + ")");
+    var total = parseInt(res.headers.get("Content-Length") || "0", 10);
+    var reader = res.body.getReader();
+    var chunks = [], loaded = 0;
+    while (true) {
+      var r = await reader.read();
+      if (r.done) break;
+      chunks.push(r.value);
+      loaded += r.value.length;
+      if (total > 0) setProgress(base + span * (loaded / total));
+    }
+    var buf = new Uint8Array(loaded);
+    var off = 0;
+    for (var i = 0; i < chunks.length; i++) { buf.set(chunks[i], off); off += chunks[i].length; }
+    return buf;
+  }
+
+  (async function() {
+    try {
+      var p1 = await fetchPart("WebGL.wasm.part1", 0.0, 0.35);
+      var p2 = await fetchPart("WebGL.wasm.part2", 0.35, 0.35);
+      var wasm = new Uint8Array(p1.length + p2.length);
+      wasm.set(p1, 0);
+      wasm.set(p2, p1.length);
+      var wasmUrl = URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }));
+      var canvas = document.querySelector("#unity-canvas");
+      createUnityInstance(canvas, {
+        dataUrl: "WebGL.data",
+        frameworkUrl: "WebGL.framework.js",
+        codeUrl: wasmUrl,
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "GolfPar3",
+        productName: "GolfPar3",
+        productVersion: "1.0"
+      }, function(progress) {
+        setProgress(0.7 + 0.3 * progress);
+      }).then(function(instance) {
+        document.querySelector("#loading").style.display = "none";
+        URL.revokeObjectURL(wasmUrl);
+      }).catch(function(message) {
+        msg.textContent = "読み込みに失敗しました: " + message;
+      });
+    } catch (e) {
+      msg.textContent = "読み込みに失敗しました: " + e.message;
+    }
+  })();
 </script>
 </body>
 </html>
