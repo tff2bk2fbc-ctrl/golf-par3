@@ -47,15 +47,23 @@
 
   (async function() {
     try {
-      var p1 = await fetchPart("WebGL.wasm.part1", 0.0, 0.35);
-      var p2 = await fetchPart("WebGL.wasm.part2", 0.35, 0.35);
+      var d1 = await fetchPart("WebGL.data.part1", 0.0, 0.15);
+      var d2 = await fetchPart("WebGL.data.part2", 0.15, 0.15);
+      var d3 = await fetchPart("WebGL.data.part3", 0.30, 0.15);
+      var data = new Uint8Array(d1.length + d2.length + d3.length);
+      data.set(d1, 0);
+      data.set(d2, d1.length);
+      data.set(d3, d1.length + d2.length);
+      var dataUrl = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+      var p1 = await fetchPart("WebGL.wasm.part1", 0.45, 0.13);
+      var p2 = await fetchPart("WebGL.wasm.part2", 0.58, 0.12);
       var wasm = new Uint8Array(p1.length + p2.length);
       wasm.set(p1, 0);
       wasm.set(p2, p1.length);
       var wasmUrl = URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }));
       var canvas = document.querySelector("#unity-canvas");
       createUnityInstance(canvas, {
-        dataUrl: "WebGL.data",
+        dataUrl: dataUrl,
         frameworkUrl: "WebGL.framework.js",
         codeUrl: wasmUrl,
         streamingAssetsUrl: "StreamingAssets",
@@ -67,6 +75,7 @@
       }).then(function(instance) {
         document.querySelector("#loading").style.display = "none";
         URL.revokeObjectURL(wasmUrl);
+        URL.revokeObjectURL(dataUrl);
       }).catch(function(message) {
         msg.textContent = "読み込みに失敗しました: " + message;
       });
